@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>月租女佣全流程与财务管理系统 (RM)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'Noto Sans SC', 'system-ui', 'sans-serif'] }
+                }
+            }
+        };
+    </script>
+    <style>
+        body { background-color: #f1f5f9; color: #0f172a; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-animate { animation: fadeInScale 0.16s ease-out forwards; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <div id="toast-container" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 登录界面（已隐藏密码与快捷填充按钮） -->
+    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-4">
+        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden modal-animate">
+            <div class="bg-indigo-600 px-6 py-6 text-white text-center">
+                <div class="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center mx-auto mb-2.5 border border-white/20">
+                    <i class="fa-solid fa-house-user text-xl"></i>
+                </div>
+                <h1 class="text-lg font-bold">月租女佣全流程与财务管理系统</h1>
+                <p class="text-indigo-100 text-xs mt-1">货币单位 RM · 权限隔离</p>
+            </div>
+            <form id="login-form" class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">员工账号</label>
+                    <input type="text" id="login-username" required autocomplete="username" placeholder="请输入账号" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">登录密码</label>
+                    <input type="password" id="login-password" required autocomplete="current-password" placeholder="请输入密码" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500">
+                </div>
+                <p id="login-error" class="text-xs text-red-600 hidden bg-red-50 p-2 rounded-lg"></p>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-xl text-sm transition">
+                    <i class="fa-solid fa-right-to-bracket mr-1"></i> 登入系统
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 主应用外壳 -->
+    <div id="app-shell" class="hidden flex-1 flex flex-col md:flex-row min-h-screen">
+        <aside class="hidden md:flex md:flex-col md:w-64 bg-slate-900 text-slate-200 shrink-0 sticky top-0 h-screen">
+            <div class="p-5 flex items-center gap-3 border-b border-slate-800">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white">
+                    <i class="fa-solid fa-house-user"></i>
+                </div>
+                <div>
+                    <div class="font-bold text-white text-sm">月租女佣管理系统</div>
+                    <div class="text-[11px] text-slate-400">全流程 & 财务对账 (RM)</div>
+                </div>
+            </div>
+            <nav id="desktop-nav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
+            <div class="p-4 border-t border-slate-800 space-y-2">
+                <div class="text-xs text-slate-300 font-semibold" id="sidebar-user"></div>
+                <button onclick="logout()" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-red-600 text-xs font-medium transition">
+                    <i class="fa-solid fa-arrow-right-from-bracket mr-1"></i> 切换账号 / 登出
+                </button>
+            </div>
+        </aside>
+
+        <div class="flex-1 flex flex-col min-w-0 pb-20 md:pb-0">
+            <header class="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 md:px-6 h-14 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <button onclick="navigate('dashboard')" class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-house-user text-xs"></i>
+                    </button>
+                    <h2 id="page-title" class="text-base md:text-lg font-bold text-slate-800 truncate">首页概览</h2>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="header-overdue-btn" onclick="navigate('billing')" class="hidden items-center gap-1 px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-200 text-xs font-semibold">
+                        <i class="fa-solid fa-bell"></i><span id="header-overdue-text">0 户逾期</span>
+                    </button>
+                    <span id="header-user-badge" class="hidden sm:inline-block px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium"></span>
+                    <button onclick="logout()" class="md:hidden px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
+                </div>
+            </header>
+            <main id="main-content" class="flex-1 p-3.5 md:p-6 max-w-7xl w-full mx-auto space-y-5"></main>
+        </div>
+
+        <nav id="mobile-nav" class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-40 flex items-center justify-around px-1 py-1.5 overflow-x-auto no-scrollbar"></nav>
+    </div>
+
+    <!-- 紧凑弹窗 -->
+    <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col modal-animate overflow-hidden my-auto">
+            <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
+                <h3 id="modal-title" class="font-bold text-slate-800 text-sm sm:text-base pr-2">弹窗</h3>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="p-4 overflow-y-auto flex-1 text-sm space-y-3"></div>
+            <div id="modal-footer" class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2 shrink-0 hidden"></div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'MAID_SYS_V4_CLEAN_RM';
+        const CLOUD_CONFIG = {
+            enabled: false,
+            url: '',
+            anonKey: '',
+            table: 'system_snapshots'
+        };
+        const USERS = [
+            { username: 'admin', password: '771028', name: '陈总 (管理层)', role: 'admin' },
+            { username: 'staff', password: '123', name: '林小姐 (普通员工)', role: 'staff' }
+        ];
+        const SALES_OWNERS = [
+            { id: 'S-01', name: '张伟 (Jason)', rate: 0.08 },
+            { id: 'S-02', name: '黄敏 (Michelle)', rate: 0.10 },
+            { id: 'S-03', name: '李浩 (Kevin)', rate: 0.08 }
+        ];
+
+        function todayStr() {
+            return new Date().toISOString().slice(0, 10);
+        }
+
+        function createEmptyState() {
+            return {
+                currentUser: null,
+                currentPage: 'dashboard',
+                maids: [],
+                employers: [],
+                employerPayments: [],
+                bankLedger: [],
+                dailyRemittances: [],
+                fxPayables: [],
+                fxSettlements: [],
+                logs: [],
+                filters: {
+                    maidQuery: '', maidLetter: '', maidFrom: '', maidTo: '', maidPage: 1,
+                    empQuery: '', empLetter: '', empFrom: '', empTo: '', empStatus: '', empPage: 1,
+                    repEmpId: '',
+                    repMaidId: '',
+                    fxFrom: '', fxTo: '', fxAgency: ''
+                }
+            };
+        }
+
+        function loadInitialState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const empty = createEmptyState();
+                    return {
+                        ...empty,
+                        ...parsed,
+                        currentUser: null,
+                        currentPage: 'dashboard',
+                        filters: { ...empty.filters, ...(parsed.filters || {}) }
+                    };
+                }
+            } catch (e) {}
+            return createEmptyState();
+        }
+
+        let state = loadInitialState();
+
+        function saveState() {
+            try {
+                const toSave = { ...state, currentUser: null };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+                if (CLOUD_CONFIG.enabled && CLOUD_CONFIG.url && CLOUD_CONFIG.anonKey) {
+                    syncCloudSnapshot(toSave).catch(() => {});
+                }
+            } catch (e) {}
+        }
+
+        async function syncCloudSnapshot(snapshot) {
+            const res = await fetch(`${CLOUD_CONFIG.url}/rest/v1/${CLOUD_CONFIG.table}?id=eq.default`, {
+                method: 'PATCH',
+                headers: {
+                    'apikey': CLOUD_CONFIG.anonKey,
+                    'Authorization': `Bearer ${CLOUD_CONFIG.anonKey}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'return=minimal'
+                },
+                body: JSON.stringify({ payload: snapshot, updated_at: new Date().toISOString() })
+            });
+            if (!res.ok) throw new Error('云端同步失败');
+        }
+
+        function formatRM(n) {
+            return 'RM ' + Number(n || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        function isAdmin() { return state.currentUser?.role === 'admin'; }
+        function getSalesOwner(id) { return SALES_OWNERS.find(s => s.id === id) || SALES_OWNERS[0]; }
+        function showToast(msg, type = 'success') {
+            const c = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-xl shadow-lg text-white text-xs font-semibold ${type === 'error' ? 'bg-red-600' : 'bg-slate-900'}`;
+            el.textContent = msg;
+            c.appendChild(el);
+            setTimeout(() => el.remove(), 2600);
+        }
+        function addLog(action) {
+            state.logs.unshift({
+                time: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                user: state.currentUser?.username || 'system',
+                action
+            });
+            state.logs = state.logs.slice(0, 200);
+        }
+        function escapeCsv(v) {
+            const s = String(v ?? '').replace(/"/g, '""');
+            return `"${s}"`;
+        }
+        function downloadCsv(filename, rows) {
+            const csv = '\uFEFF' + rows.map(r => r.map(escapeCsv).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast(`已导出 ${filename}`);
+        }
+
+        document.getElementById('login-form').addEventListener('submit', e => {
+            e.preventDefault();
+            const u = document.getElementById('login-username').value.trim();
+            const p = document.getElementById('login-password').value;
+            const user = USERS.find(x => x.username === u && x.password === p);
+            const err = document.getElementById('login-error');
+            if (!user) {
+                err.textContent = '账号或密码错误，请重新输入。';
+                err.classList.remove('hidden');
+                return;
+            }
+            err.classList.add('hidden');
+            state.currentUser = user;
+            addLog(`登录系统 (${user.name})`);
+            saveState();
+            enterApp();
+        });
+        function logout() {
+            state.currentUser = null;
+            document.getElementById('login-password').value = '';
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+        }
+        function enterApp() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+            document.getElementById('sidebar-user').textContent = `${state.currentUser.name} · ${isAdmin() ? '财务全权' : '无财务权限'}`;
+            document.getElementById('header-user-badge').textContent = state.currentUser.name;
+            renderNav();
+            if (!isAdmin() && ['billing','remittance','reports'].includes(state.currentPage)) {
+                state.currentPage = 'dashboard';
+            }
+            navigate(state.currentPage || 'dashboard');
+        }
+
+        const NAV_ITEMS = [
+            { id: 'dashboard', label: '首页', icon: 'fa-chart-pie', adminOnly: false },
+            { id: 'maids', label: '女佣', icon: 'fa-user-check', adminOnly: false },
+            { id: 'employers', label: '雇主', icon: 'fa-building-user', adminOnly: false },
+            { id: 'billing', label: '收款', icon: 'fa-file-invoice-dollar', adminOnly: true },
+            { id: 'remittance', label: '汇款', icon: 'fa-money-bill-transfer', adminOnly: true },
+            { id: 'reports', label: '报表', icon: 'fa-table-list', adminOnly: true },
+            { id: 'backup', label: '备份', icon: 'fa-database', adminOnly: false }
+        ];
+        function renderNav() {
+            const items = NAV_ITEMS.filter(n => !n.adminOnly || isAdmin());
+            document.getElementById('desktop-nav').innerHTML = items.map(n => `
+                <button onclick="navigate('${n.id}')" data-nav="${n.id}" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                    <i class="fa-solid ${n.icon} w-4 text-center"></i><span>${n.label}</span>
+                </button>
+            `).join('');
+            document.getElementById('mobile-nav').innerHTML = items.map(n => `
+                <button onclick="navigate('${n.id}')" data-nav="${n.id}" class="nav-btn flex flex-col items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-500 shrink-0">
+                    <i class="fa-solid ${n.icon} text-sm mb-0.5"></i><span>${n.label}</span>
+                </button>
+            `).join('');
+        }
+        function navigate(page) {
+            if (['billing','remittance','reports'].includes(page) && !isAdmin()) {
+                showToast('普通员工无财务模块权限', 'error');
+                page = 'dashboard';
+            }
+            state.currentPage = page;
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.nav === page;
+                btn.classList.toggle('bg-indigo-600', active && btn.closest('#desktop-nav'));
+                btn.classList.toggle('text-white', active && btn.closest('#desktop-nav'));
+                btn.classList.toggle('text-indigo-600', active && btn.closest('#mobile-nav'));
+                btn.classList.toggle('bg-indigo-50', active && btn.closest('#mobile-nav'));
+            });
+            const titles = {
+                dashboard: '首页概览', maids: '女佣全流程档案', employers: '雇主与服务周期',
+                billing: '收款与逾期提醒', remittance: '每日汇款与外汇欠款核对', reports: '财务与明细报表', backup: '备份、日志与云端配置'
+            };
+            document.getElementById('page-title').textContent = titles[page] || '系统';
+            updateHeaderOverdue();
+            renderPage();
+        }
+        function updateHeaderOverdue() {
+            const overdue = state.employers.filter(e => e.status === '服务中' && e.paymentStatus === 'overdue');
+            const btn = document.getElementById('header-overdue-btn');
+            if (isAdmin() && overdue.length > 0) {
+                btn.classList.remove('hidden');
+                btn.classList.add('flex');
+                document.getElementById('header-overdue-text').textContent = `${overdue.length} 户逾期`;
+            } else {
+                btn.classList.add('hidden');
+                btn.classList.remove('flex');
+            }
+        }
+
+        function renderPage() {
+            const el = document.getElementById('main-content');
+            const map = {
+                dashboard: renderDashboard, maids: renderMaids, employers: renderEmployers,
+                billing: renderBilling, remittance: renderRemittance, reports: renderReports, backup: renderBackup
+            };
+            el.innerHTML = (map[state.currentPage] || renderDashboard)();
+        }
+
+        function getMaidBalance(m) {
+            const credited = (m.salaryCredits || []).reduce((s, x) => s + Number(x.amount || 0), 0);
+            const paid = (m.payouts || []).reduce((s, x) => s + Number(x.amount || 0), 0);
+            return { credited, paid, balance: credited - paid };
+        }
+
+        function renderDashboard() {
+            const activeEmp = state.employers.filter(e => e.status === '服务中');
+            const stoppedEmp = state.employers.filter(e => e.status === '已停止服务');
+            const overdueEmp = activeEmp.filter(e => e.paymentStatus === 'overdue');
+            const monthlyRev = activeEmp.reduce((s, e) => s + Number(e.monthlyFee || 0), 0);
+            const totalFxOwed = state.fxPayables.reduce((s, x) => s + Math.max(0, Number(x.owed) - Number(x.paid)), 0);
+            const totalMaidBal = state.maids.reduce((s, m) => s + getMaidBalance(m).balance, 0);
+
+            return `
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200">
+                        <div class="text-xs text-slate-500">女佣总数</div>
+                        <div class="text-2xl font-bold text-slate-800 mt-1">${state.maids.length}</div>
+                        <div class="text-[11px] text-slate-400 mt-1">在职/派驻 ${state.maids.filter(m => m.status !== '新人建档').length} 人</div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200">
+                        <div class="text-xs text-slate-500">雇主总数（服务中/已停止）</div>
+                        <div class="text-2xl font-bold text-indigo-600 mt-1">${activeEmp.length} <span class="text-sm font-semibold text-slate-400">/ ${stoppedEmp.length}</span></div>
+                        <div class="text-[11px] text-red-600 mt-1">逾期 ${overdueEmp.length} 户</div>
+                    </div>
+                    ${isAdmin() ? `
+                    <d
